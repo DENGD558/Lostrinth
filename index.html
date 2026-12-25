@@ -93,7 +93,7 @@ article img{display:block;max-width:100%;height:auto;margin:0 0 10px}
 <textarea id="desc" maxlength="1000" rows="5"></textarea>
 <div id="ftags" class="tags"></div>
 <p id="hint"></p><input id="file" type="file" accept=".zip,.lmmod,.png" required>
-<p id="imglabel"></p><input id="imgs" type="file" accept="image/*" multiple>
+<p id="imglabel"></p><input id="imgs" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple>
 <button class="chip" id="go"></button>
 </form>
 <p id="msg" role="status"></p>
@@ -152,7 +152,7 @@ function drawMod(){
   $("modbtn").hidden = !admin || !$("panel").hidden;
   $("modbtn").textContent = $("mod").hidden ? `${m[0]} (${pending.length})` : T[lang][11];
   $("mod").innerHTML = pending.map(p => `<article><h2>${esc(p.name)}</h2>
-    <p>${esc(who(p))}, ${esc(p.version)}</p><p style="white-space:pre-wrap">${esc(p.description)}</p>
+    <p>${esc(who(p))}${noVer(kind(p)) ? "" : ", " + esc(p.version)}</p><p style="white-space:pre-wrap">${esc(p.description)}</p>
     <p><a href="${esc(db.storage.from("mods").getPublicUrl(p.path, {download:true}).data.publicUrl)}">${m[3]}</a></p>
     ${tagLine(p)}${(p.images || []).map(pic).join("")}<textarea data-reason="${p.id}" maxlength="500" rows="3" placeholder="${R[lang][1]}">${esc(reasons[p.id] || "")}</textarea>
     <button class="chip" data-ok="${p.id}">${m[1]}</button> <button class="chip" data-no="${p.id}">${R[lang][0]}</button></article>`).join("")
@@ -210,10 +210,11 @@ for (const [box, set] of [["stags", wanted], ["ftags", picked]]) $(box).onclick 
   set.clear(); if (!on) set.add(k);
   show();
 };
+const noVer = k => k === "skins" || k === "controls";
 const who = m => nicks[m.owner] || m.author;
 const link = p => esc(db.storage.from("mods").getPublicUrl(p, {download:true}).data.publicUrl);
 const card = (m, extra="") => `<article>${thumb(m)}<h2><a href="#mod-${m.id}">${esc(m.name)}</a></h2>
-  <p><a href="#user-${m.owner}">${esc(who(m))}</a>, ${esc(m.version)}</p>${tagLine(m)}${likeBtn(m)}${extra}${tools(m)}</article>`;
+  <p><a href="#user-${m.owner}">${esc(who(m))}</a>${noVer(kind(m)) ? "" : ", " + esc(m.version)}</p>${tagLine(m)}${likeBtn(m)}${extra}${tools(m)}</article>`;
 function drawPages(){
   const p = P[lang];
   $("profbtn").textContent = $("prof").hidden ? p[0] : T[lang][11];
@@ -282,7 +283,9 @@ async function shrink(file){
   const k = Math.min(1, 1000 / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("image")), "image/jpeg", 0.82));
 }
 async function loadLikes(){
@@ -367,6 +370,8 @@ function show(){
   $("delme").textContent = D[lang][0];
   $("delme").hidden = !me || admin;
   drawUsers();
+  const hideVer = noVer([...picked][0]);
+  $("ver").hidden = hideVer; $("ver").required = !hideVer;
   $("imglabel").textContent = picked.has("skins") ? SK[lang][0] : IL[lang];
   drawMod(); drawPages(); drawTags(); drawNotes();
   const w = A[lang], ids = {email:1, pass:2, name:6, author:7, ver:8};
@@ -387,7 +392,7 @@ function show(){
   const s = $("q").value.toLowerCase();
   const found = mods.filter(m => (!wanted.size || wanted.has(kind(m))) && (m.name + " " + tagName(kind(m))).toLowerCase().includes(s));
   $("list").innerHTML = found.map(m => `<article><h2><a href="#mod-${m.id}">${esc(m.name)}</a></h2>
-    <p>${t[2]}: <a href="#user-${m.owner}">${esc(who(m))}</a><br>${t[3]}: ${esc(m.version)}</p>${tagLine(m)}${thumb(m)}${likeBtn(m)}
+    <p>${t[2]}: <a href="#user-${m.owner}">${esc(who(m))}</a>${noVer(kind(m)) ? "" : `<br>${t[3]}: ${esc(m.version)}`}</p>${tagLine(m)}${thumb(m)}${likeBtn(m)}
     <a href="${esc(db.storage.from("mods").getPublicUrl(m.path, {download:true}).data.publicUrl)}">${t[4]}</a></article>`).join("")
     || `<p>${mods.length ? t[6] : t[12]}</p>`;
 }
@@ -476,13 +481,14 @@ $("send").onsubmit = async e => {
   const ext = f && f.name.split(".").pop().toLowerCase();
   const pics = [...$("imgs").files];
   if (pics.length > 3) return say(11, IL[lang]);
+  if (pics.some(x => !["image/png","image/jpeg"].includes(x.type))) return say(11, "PNG / JPG");
   const type = [...picked][0] || "mods";
   if (type === "skins" && !pics.length && !(old && old.images && old.images.length)) return say(11, SK[lang][0]);
   if (f && (!(type === "skins" ? ["zip","lmmod","png"] : ["zip","lmmod"]).includes(ext) || f.size > 10485760)) return say(13);
   $("go").disabled = true; say(12);
   const added = [];
   try {
-    const row = { name: $("name").value, version: $("ver").value, description: $("desc").value, tags: [type] };
+    const row = { name: $("name").value, version: noVer(type) ? "-" : $("ver").value, description: $("desc").value, tags: [type] };
     if (f) {
       const path = `${me.id}/${Date.now()}.${ext}`;
       const up = await db.storage.from("mods").upload(path, f, { contentType: "application/octet-stream" });
@@ -524,7 +530,7 @@ document.addEventListener("click", async e => {
   if (!m) return;
   if (b.dataset.edit) {
     view("add"); editing = m;
-    $("name").value = m.name; $("ver").value = m.version; $("desc").value = m.description;
+    $("name").value = m.name; $("ver").value = m.version === "-" ? "" : m.version; $("desc").value = m.description;
     (m.tags || []).forEach(k => picked.add(k));
     $("file").required = false; show(); window.scrollTo(0, 0);
     return;
