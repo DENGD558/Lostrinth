@@ -210,6 +210,7 @@ for (const [box, set] of [["stags", wanted], ["ftags", picked]]) $(box).onclick 
   set.clear(); if (!on) set.add(k);
   show();
 };
+const SIZE = { skins: 32, controls: 128 };
 const noVer = k => k === "skins" || k === "controls";
 const who = m => nicks[m.owner] || m.author;
 const link = p => esc(db.storage.from("mods").getPublicUrl(p, {download:true}).data.publicUrl);
@@ -378,7 +379,10 @@ function show(){
   for (const id in ids) { $(id).placeholder = w[ids[id]]; $(id).setAttribute("aria-label", w[ids[id]]); }
   $("addbtn").textContent = $("add").hidden ? w[0] : T[lang][11];
   $("in").textContent = w[3]; $("up").textContent = w[4]; $("out").textContent = w[5];
-  $("go").textContent = editing ? P[lang][2] : w[9]; $("hint").textContent = w[13] + (picked.has("skins") ? ". " + SK[lang][1] : "");
+  $("go").textContent = editing ? P[lang][2] : w[9]; $("hint").textContent = w[13];
+  const size = SIZE[[...picked][0]];
+  if (size) $("hint").textContent = `PNG ${size}×${size}`;
+  $("file").accept = size ? ".png,image/png" : ".zip,.lmmod";
   $("msg").textContent = note ? w[note] : "";
   const l = lang, t = T[l];
   $("gear").textContent = $("panel").hidden ? t[7] : t[11]; $("lt").textContent = t[8]; $("ct").textContent = t[9]; $("ht").textContent = t[10];
@@ -484,7 +488,11 @@ $("send").onsubmit = async e => {
   if (pics.some(x => !["image/png","image/jpeg"].includes(x.type))) return say(11, "PNG / JPG");
   const type = [...picked][0] || "mods";
   if (type === "skins" && !pics.length && !(old && old.images && old.images.length)) return say(11, SK[lang][0]);
-  if (f && (!(type === "skins" ? ["zip","lmmod","png"] : ["zip","lmmod"]).includes(ext) || f.size > 10485760)) return say(13);
+  const size = SIZE[type];
+  if (f && size) {
+    const img = ext === "png" ? await createImageBitmap(f).catch(() => null) : null;
+    if (!img || img.width !== size || img.height !== size || f.size > 10485760) return say(11, `PNG ${size}×${size}`);
+  } else if (f && (!["zip","lmmod"].includes(ext) || f.size > 10485760)) return say(13);
   $("go").disabled = true; say(12);
   const added = [];
   try {
