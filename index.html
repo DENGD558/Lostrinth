@@ -55,6 +55,9 @@ article img{display:block;max-width:100%;height:auto;margin:0 0 10px}
 #ask::backdrop{background:#000b}
 #ask button:disabled{opacity:.4}
 [hidden]{display:none!important}
+.ic{display:inline-block;width:16px;height:16px;vertical-align:middle;background:currentColor;margin-right:6px}
+.il{-webkit-mask:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAM0lEQVQ4EWNgGNbgP9B3IIwXMOGVJUKSYgMY0SyBORkkDmOjKWFA0UOxC0YNQA/fkckHAGQ1BA5pleSsAAAAAElFTkSuQmCC) center/contain no-repeat;mask:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAM0lEQVQ4EWNgGNbgP9B3IIwXMOGVJUKSYgMY0SyBORkkDmOjKWFA0UOxC0YNQA/fkckHAGQ1BA5pleSsAAAAAElFTkSuQmCC) center/contain no-repeat}
+.idl{-webkit-mask:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAM0lEQVQ4EWNgGAWMWILgPxYxkBBILUwOro8Jh2KihUcNIC6oQCEPC30MHQMfiBhOGnoCALQgBA5LMpt4AAAAAElFTkSuQmCC) center/contain no-repeat;mask:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAM0lEQVQ4EWNgGAWMWILgPxYxkBBILUwOro8Jh2KihUcNIC6oQCEPC30MHQMfiBhOGnoCALQgBA5LMpt4AAAAAElFTkSuQmCC) center/contain no-repeat}
 </style>
 </head>
 <body>
@@ -150,21 +153,26 @@ let admin = false, pending = [];
 function drawMod(){
   const m = M[lang];
   $("modbtn").hidden = !admin || !$("panel").hidden;
-  $("modbtn").textContent = $("mod").hidden ? `${m[0]} (${pending.length})` : T[lang][11];
+  $("modbtn").textContent = $("mod").hidden ? `${m[0]} (${pending.length + reports.length})` : T[lang][11];
   $("mod").innerHTML = pending.map(p => `<article><h2>${esc(p.name)}</h2>
     <p>${esc(who(p))}${noVer(kind(p)) ? "" : ", " + esc(p.version)}</p><p style="white-space:pre-wrap">${esc(p.description)}</p>
     <p><a href="${esc(db.storage.from("mods").getPublicUrl(p.path, {download:true}).data.publicUrl)}">${m[3]}</a></p>
     ${tagLine(p)}${(p.images || []).map(pic).join("")}<textarea data-reason="${p.id}" maxlength="500" rows="3" placeholder="${R[lang][1]}">${esc(reasons[p.id] || "")}</textarea>
     <button class="chip" data-ok="${p.id}">${m[1]}</button> <button class="chip" data-no="${p.id}">${R[lang][0]}</button></article>`).join("")
     || `<p>${m[4]}</p>`;
+  if (admin && reports.length) $("mod").innerHTML += `<h2>${X[lang][6]}</h2>` + reports.map(x => `<article><h2><a href="#mod-${x.mod_id}">${esc((mods.find(y => y.id === x.mod_id) || {}).name || "#" + x.mod_id)}</a></h2>
+    <p>${esc(nicks[x.user_id] || "?")}</p><p style="white-space:pre-wrap">${esc(x.reason)}</p><button class="chip" data-rep="${x.id}">${X[lang][7]}</button></article>`).join("");
 }
 async function loadPending(){
   const { data, error } = await db.from("mods").select("id,owner,name,author,version,path,description,tags,images").eq("approved", false).eq("reason", "").order("id");
   if (error) return say(11, error.message);
-  pending = data; drawMod();
+  pending = data;
+  const rr = await db.from("reports").select("id,mod_id,user_id,reason").order("id");
+  reports = rr.data || [];
+  drawMod();
 }
 async function checkAdmin(user){
-  admin = false; pending = [];
+  admin = false; pending = []; reports = [];
   if (user) {
     const { data } = await db.from("admins").select("user_id").eq("user_id", user.id);
     admin = !!(data && data.length);
@@ -215,7 +223,7 @@ const noVer = k => k === "skins" || k === "controls";
 const who = m => nicks[m.owner] || m.author;
 const link = p => esc(db.storage.from("mods").getPublicUrl(p, {download:true}).data.publicUrl);
 const card = (m, extra="") => `<article>${thumb(m)}<h2><a href="#mod-${m.id}">${esc(m.name)}</a></h2>
-  <p><a href="#user-${m.owner}">${esc(who(m))}</a>${noVer(kind(m)) ? "" : ", " + esc(m.version)}</p>${tagLine(m)}${likeBtn(m)}${extra}${tools(m)}</article>`;
+  <p><a href="#user-${m.owner}">${esc(who(m))}</a>${role(m.owner)}${noVer(kind(m)) ? "" : ", " + esc(m.version)}</p>${tagLine(m)}${likeBtn(m)}${extra}${tools(m)}</article>`;
 function drawPages(){
   const p = P[lang];
   $("profbtn").textContent = $("prof").hidden ? p[0] : T[lang][11];
@@ -226,23 +234,23 @@ function drawPages(){
   let html = `<p><a href="#">${T[lang][11]}</a></p>`;
   if (kind === "mod") {
     const m = mods.concat(mine).find(x => String(x.id) === id);
-    html += m ? card(m, `${(m.images || []).slice(1).map(pic).join("")}<p style="white-space:pre-wrap">${esc(m.description)}</p><p><a href="${link(m.path)}">${T[lang][4]}</a></p>`) : `<p>${p[9]}</p>`;
+    html += m ? card(m, `${(m.images || []).slice(1).map(pic).join("")}<p style="white-space:pre-wrap">${esc(m.description)}</p><p><a href="${link(m.path)}">${T[lang][4]}</a></p>`) + talk(m) : `<p>${p[9]}</p>`;
   } else {
-    html += `<h2>${esc(nicks[id] || "?")}</h2>` + mods.filter(m => m.owner === id).map(m => card(m)).join("");
+    html += `<h2>${esc(nicks[id] || "?")}</h2><p>${role(id)}</p>` + mods.filter(m => m.owner === id).map(m => card(m)).join("");
   }
   $("page").innerHTML = html;
 }
 async function loadMine(){
   mine = [];
   if (me) {
-    const { data } = await db.from("mods").select("id,owner,name,author,version,path,description,approved,tags,reason,images,likes(count)").eq("owner", me.id).order("id", {ascending:false});
+    const { data } = await db.from("mods").select("id,owner,name,author,version,path,description,approved,tags,reason,images,likes(count),dislikes(count)").eq("owner", me.id).order("id", {ascending:false});
     mine = data || [];
     $("nick").value = nicks[me.id] || "";
   }
   drawPages();
 }
 function route(){
-  if (location.hash.length > 1) view("page");
+  if (location.hash.length > 1) { view("page"); loadComments(); }
   else if (!$("page").hidden) view("");
 }
 const N = {
@@ -278,7 +286,33 @@ let liked = new Set();
 const count = m => (m.likes && m.likes[0] && m.likes[0].count) || 0;
 const pic = p => `<img src="${esc(db.storage.from("mods").getPublicUrl(p).data.publicUrl)}" alt="" loading="lazy">`;
 const thumb = m => m.images && m.images.length ? pic(m.images[0]) : "";
-const likeBtn = m => `<p><button class="chip" data-like="${m.id}" aria-pressed="${liked.has(m.id)}">♥ ${count(m)}</button></p>`;
+const downs = m => (m.dislikes && m.dislikes[0] && m.dislikes[0].count) || 0;
+let disliked = new Set(), roles = {}, reports = [];
+const comments = {}, drafts = {};
+const likeBtn = m => `<p><button class="chip" data-like="${m.id}" aria-label="like" aria-pressed="${liked.has(m.id)}"><i class="ic il"></i>${count(m)}</button> <button class="chip" data-dis="${m.id}" aria-label="dislike" aria-pressed="${disliked.has(m.id)}"><i class="ic idl"></i>${downs(m)}</button></p>`;
+const X = {
+  ru:["Комментарии","Напиши комментарий","Отправить","Пожаловаться","Причина жалобы","Жалоба отправлена","Жалобы","Убрать жалобу","✔ Проверенный","★ Создатель","Сделать проверенным","Снять проверку","Комментариев пока нет","Ты уже жаловался на этот мод"],
+  uk:["Коментарі","Напиши коментар","Надіслати","Поскаржитися","Причина скарги","Скаргу надіслано","Скарги","Прибрати скаргу","✔ Перевірений","★ Творець","Зробити перевіреним","Зняти перевірку","Коментарів поки немає","Ти вже скаржився на цей мод"],
+  en:["Comments","Write a comment","Send","Report","Reason for report","Report sent","Reports","Dismiss report","✔ Verified","★ Creator","Make verified","Remove verified","No comments yet","You already reported this mod"],
+  es:["Comentarios","Escribe un comentario","Enviar","Denunciar","Motivo de la denuncia","Denuncia enviada","Denuncias","Descartar","✔ Verificado","★ Creador","Verificar","Quitar verificación","Aún no hay comentarios","Ya denunciaste este mod"],
+  tr:["Yorumlar","Yorum yaz","Gönder","Şikayet et","Şikayet nedeni","Şikayet gönderildi","Şikayetler","Şikayeti kaldır","✔ Onaylı","★ Kurucu","Onaylı yap","Onayı kaldır","Henüz yorum yok","Bu modu zaten şikayet ettin"],
+  pt:["Comentários","Escreva um comentário","Enviar","Denunciar","Motivo da denúncia","Denúncia enviada","Denúncias","Descartar","✔ Verificado","★ Criador","Verificar","Remover verificação","Ainda não há comentários","Você já denunciou este mod"]
+};
+const role = id => roles[id] === "creator" ? " " + X[lang][9] : roles[id] === "verified" ? " " + X[lang][8] : "";
+function talk(m){
+  const x = X[lang];
+  const list = (comments[m.id] || []).map(c => `<article><p><a href="#user-${c.user_id}">${esc(nicks[c.user_id] || "?")}</a>${role(c.user_id)}</p><p style="white-space:pre-wrap">${esc(c.body)}</p>
+    ${me && (admin || c.user_id === me.id) ? `<button class="chip" data-cdel="${c.id}" data-mod="${m.id}">${M[lang][2]}</button>` : ""}</article>`).join("");
+  return `<h2>${x[0]}</h2>${list || `<p>${x[12]}</p>`}
+    <form data-kind="comments" data-mod="${m.id}"><textarea required maxlength="500" rows="3" placeholder="${x[1]}">${esc(drafts["comments" + m.id] || "")}</textarea><button class="chip">${x[2]}</button></form>
+    <form data-kind="reports" data-mod="${m.id}"><textarea required maxlength="500" rows="2" placeholder="${x[4]}">${esc(drafts["reports" + m.id] || "")}</textarea><button class="chip">${x[3]}</button></form>`;
+}
+async function loadComments(){
+  const [k, id] = location.hash.slice(1).split("-");
+  if (!db || k !== "mod" || !id) return;
+  const { data, error } = await db.from("comments").select("id,user_id,body,created").eq("mod_id", +id).order("id");
+  if (!error) { comments[id] = data; drawPages(); }
+}
 async function shrink(file){
   const img = await createImageBitmap(file);
   const k = Math.min(1, 1000 / Math.max(img.width, img.height));
@@ -295,17 +329,23 @@ async function loadLikes(){
     const { data } = await db.from("likes").select("mod_id").eq("user_id", me.id);
     liked = new Set((data || []).map(x => x.mod_id));
   }
+  disliked = new Set();
+  if (me) {
+    const { data } = await db.from("dislikes").select("mod_id").eq("user_id", me.id);
+    disliked = new Set((data || []).map(x => x.mod_id));
+  }
   show();
 }
 document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-like]");
+  const b = e.target.closest("[data-like],[data-dis]");
   if (!b) return;
   if (!me) return view("prof");
-  const id = +b.dataset.like;
+  const up = !!b.dataset.like, id = +(b.dataset.like || b.dataset.dis);
+  const table = up ? "likes" : "dislikes";
   b.disabled = true;
-  const r = liked.has(id)
-    ? await db.from("likes").delete().eq("mod_id", id).eq("user_id", me.id)
-    : await db.from("likes").insert({ mod_id: id });
+  const r = (up ? liked : disliked).has(id)
+    ? await db.from(table).delete().eq("mod_id", id).eq("user_id", me.id)
+    : await db.from(table).insert({ mod_id: id });
   if (r.error) alert(A[lang][11] + ": " + r.error.message);
   await load(); await loadLikes();
 });
@@ -316,7 +356,7 @@ function drawUsers(){
   $("usersbtn").hidden = !admin || !$("panel").hidden;
   $("usersbtn").textContent = $("users").hidden ? u[0] : T[lang][11];
   $("users").innerHTML = !admin ? "" : `<h2>${u[0]}: ${accounts.length}</h2>` + accounts.map(a => `<article><h2><a href="#user-${a.id}">${esc(a.nick || u[1])}</a></h2>
-    <p>${u[2]}: ${a.mods}<br>${u[3]}: ${new Date(a.created).toLocaleDateString(lang)}</p>${me && a.id !== me.id ? `<button class="chip" data-kill="${a.id}">${D[lang][0]}</button>` : ""}</article>`).join("");
+    <p>${u[2]}: ${a.mods}<br>${u[3]}: ${new Date(a.created).toLocaleDateString(lang)}</p>${me && a.id !== me.id ? `<button class="chip" data-kill="${a.id}">${D[lang][0]}</button>` : ""}${roles[a.id] === "creator" ? `<p>${X[lang][9]}</p>` : ` <button class="chip" data-ver="${a.id}">${X[lang][roles[a.id] ? 11 : 10]}</button>`}</article>`).join("");
 }
 async function loadUsers(){
   const { data, error } = await db.rpc("list_accounts");
@@ -396,7 +436,7 @@ function show(){
   const s = $("q").value.toLowerCase();
   const found = mods.filter(m => (!wanted.size || wanted.has(kind(m))) && (m.name + " " + tagName(kind(m))).toLowerCase().includes(s));
   $("list").innerHTML = found.map(m => `<article><h2><a href="#mod-${m.id}">${esc(m.name)}</a></h2>
-    <p>${t[2]}: <a href="#user-${m.owner}">${esc(who(m))}</a>${noVer(kind(m)) ? "" : `<br>${t[3]}: ${esc(m.version)}`}</p>${tagLine(m)}${thumb(m)}${likeBtn(m)}
+    <p>${t[2]}: <a href="#user-${m.owner}">${esc(who(m))}</a>${role(m.owner)}${noVer(kind(m)) ? "" : `<br>${t[3]}: ${esc(m.version)}`}</p>${tagLine(m)}${thumb(m)}${likeBtn(m)}
     <a href="${esc(db.storage.from("mods").getPublicUrl(m.path, {download:true}).data.publicUrl)}">${t[4]}</a></article>`).join("")
     || `<p>${mods.length ? t[6] : t[12]}</p>`;
 }
@@ -434,9 +474,12 @@ $("addbtn").onclick = () => view(!me ? "prof" : $("add").hidden ? "add" : "");
 function say(n, detail){ note = n; show(); if (detail) $("msg").textContent += ": " + detail; }
 async function load(){
   if (!db) return;
-  const { data, error } = await db.from("mods").select("id,owner,name,author,version,path,description,tags,images,likes(count)").eq("approved", true).order("id", {ascending:false});
+  const { data, error } = await db.from("mods").select("id,owner,name,author,version,path,description,tags,images,likes(count),dislikes(count)").eq("approved", true).order("id", {ascending:false});
   if (error) return;
   mods = data.sort((a, b) => count(b) - count(a) || b.id - a.id);
+  const st = await db.rpc("badges");
+  roles = {};
+  for (const x of st.data || []) if (roles[x.id] !== "creator") roles[x.id] = x.role;
   const r = await db.from("profiles").select("id,nick");
   nicks = Object.fromEntries((r.data || []).map(x => [x.id, x.nick]));
   show(); loadMine();
@@ -452,6 +495,7 @@ $("mod").oninput = e => { if (e.target.dataset.reason) reasons[e.target.dataset.
 $("mod").onclick = async e => {
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.dataset.rep) { await db.from("reports").delete().eq("id", b.dataset.rep); return loadPending(); }
   const p = pending.find(x => String(x.id) === (b.dataset.ok || b.dataset.no));
   if (!p) return;
   const reason = (reasons[p.id] || "").trim();
@@ -473,7 +517,15 @@ $("auth").onsubmit = async e => {
 };
 $("out").onclick = async () => { await db.auth.signOut(); $("pmsg").textContent = ""; };
 $("delme").onclick = () => askDelete(me.id, nicks[me.id] || "");
-$("users").onclick = e => {
+$("users").onclick = async e => {
+  const v = e.target.dataset.ver;
+  if (v) {
+    const r = roles[v]
+      ? await db.from("verified").delete().eq("user_id", v)
+      : await db.from("verified").insert({ user_id: v });
+    if (r.error) return alert(A[lang][11] + ": " + r.error.message);
+    await load(); drawUsers(); return;
+  }
   const id = e.target.dataset.kill;
   const a = id && accounts.find(x => x.id === id);
   if (a) askDelete(id, a.nick || U[lang][1]);
@@ -551,6 +603,31 @@ document.addEventListener("click", async e => {
   if (location.hash.startsWith("#mod-")) location.hash = "";
   await load(); if (admin) await loadPending();
 });
+$("page").oninput = e => {
+  const f = e.target.closest("form");
+  if (f) drafts[f.dataset.kind + f.dataset.mod] = e.target.value;
+};
+$("page").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, table = f.dataset.kind, id = +f.dataset.mod;
+  const text = f.querySelector("textarea").value.trim();
+  if (!me || (table === "comments" && !nicks[me.id])) { view("prof"); $("pmsg").textContent = me ? P[lang][7] : ""; return; }
+  if (!text) return;
+  const btn = f.querySelector("button"); btn.disabled = true;
+  const { error } = await db.from(table).insert(table === "comments" ? { mod_id: id, body: text } : { mod_id: id, reason: text });
+  btn.disabled = false;
+  if (error) return alert(error.code === "23505" ? X[lang][13] : A[lang][11] + ": " + error.message);
+  delete drafts[table + id];
+  if (table === "reports") { alert(X[lang][5]); if (admin) await loadPending(); drawPages(); }
+  else await loadComments();
+};
+$("page").onclick = async e => {
+  const c = e.target.dataset.cdel;
+  if (!c || !confirm(M[lang][2] + "?")) return;
+  const r = await db.from("comments").delete().eq("id", c);
+  if (r.error) return alert(A[lang][11] + ": " + r.error.message);
+  await loadComments();
+};
 $("hue").oninput = () => { const c = `hsl(${$("hue").value} 65% 45%)`; paint(c); save("color", c); };
 try { const c = localStorage.getItem("color"); paint(c || "#1f6f50"); } catch(e) { paint("#1f6f50"); }
 $("q").oninput = show;
